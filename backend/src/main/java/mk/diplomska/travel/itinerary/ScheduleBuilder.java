@@ -27,6 +27,8 @@ public class ScheduleBuilder {
 
     static final LocalTime DAY_START = LocalTime.of(9, 0);
     static final LocalTime LUNCH_AFTER = LocalTime.of(12, 30);
+    /** Ручекот никогаш не почнува пред пладне (и кога посетите завршиле рано). */
+    static final LocalTime LUNCH_NOT_BEFORE = LocalTime.of(12, 0);
     static final LocalTime COFFEE_AFTER = LocalTime.of(16, 0);
     static final LocalTime VISITS_END = LocalTime.of(19, 0);
     static final LocalTime DINNER_NOT_BEFORE = LocalTime.of(19, 0);
@@ -69,11 +71,12 @@ public class ScheduleBuilder {
             current = place;
         }
 
-        // Краток ден што завршил пред 12:30: ручекот е по последното место
+        // Краток ден што завршил пред 12:30: ручекот е по последното место, но не пред пладне
+        // (порано знаеше да биде и во 10:54, кога утрото имаше само неколку кратки посети)
         if (!hadLunch && current != null) {
             Place restaurant = nearestUnused(restaurants, usedFood, current);
             if (restaurant != null) {
-                time = addStop(items, ItemType.LUNCH, restaurant, current, time, null);
+                time = addStop(items, ItemType.LUNCH, restaurant, current, time, LUNCH_NOT_BEFORE);
                 current = restaurant;
             }
         }
@@ -92,7 +95,7 @@ public class ScheduleBuilder {
     /**
      * Додава ставка во распоредот и го враќа времето кога таа завршува.
      *
-     * @param notBefore ако не е null, ставката не почнува пред ова време (за вечера)
+     * @param notBefore ако не е null, ставката не почнува пред ова време (вечера, ручек во краток ден)
      */
     private static LocalTime addStop(List<ScheduleItem> items, ItemType type, Place place,
                                      Place current, LocalTime time, LocalTime notBefore) {

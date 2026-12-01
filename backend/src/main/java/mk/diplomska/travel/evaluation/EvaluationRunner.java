@@ -22,7 +22,8 @@ import java.util.List;
  *   ./mvnw spring-boot:run -Dspring-boot.run.profiles=evaluation
  *
  * Делови (evaluation.parts во application-evaluation.yml):
- *   algorithm     - рути и групирање (без AI, брзо)
+ *   algorithm       - рути и групирање (без AI, брзо)
+ *   recommendations - релевантност на препораките: baselines, ablation, прогноза, работно време (без AI)
  *   rag-retrieval - метрики за пребарувањето (само embeddings, ~1 минута)
  *   rag-answers   - одговори со и без RAG за рачна оценка (60 повици до LLM, ~6 минути)
  */
@@ -37,15 +38,18 @@ public class EvaluationRunner implements CommandLineRunner {
 
     private final AlgorithmEvaluation algorithm;
     private final RagEvaluation rag;
+    private final RecommendationEvaluation recommendations;
     private final ApplicationContext context;
     private final List<String> parts;
     private final Path outputDir;
 
-    public EvaluationRunner(AlgorithmEvaluation algorithm, RagEvaluation rag, ApplicationContext context,
+    public EvaluationRunner(AlgorithmEvaluation algorithm, RagEvaluation rag, RecommendationEvaluation recommendations,
+                            ApplicationContext context,
                             @Value("${evaluation.parts}") List<String> parts,
                             @Value("${evaluation.output-dir}") String outputDir) {
         this.algorithm = algorithm;
         this.rag = rag;
+        this.recommendations = recommendations;
         this.context = context;
         this.parts = parts;
         this.outputDir = Path.of(outputDir);
@@ -58,11 +62,16 @@ public class EvaluationRunner implements CommandLineRunner {
         if (parts.contains("algorithm")) {
             write("algorithm.md", algorithm.run(CITY_IDS));
         }
+        if (parts.contains("recommendations")) {
+            write("recommendations.md", recommendations.run());
+        }
         if (parts.contains("rag-retrieval")) {
             write("rag_retrieval.md", rag.evaluateRetrieval());
         }
         if (parts.contains("rag-answers")) {
-            write("rag_answers.csv", rag.generateAnswers());
+            RagEvaluation.Answers answers = rag.generateAnswers();
+            write("rag_answers.csv", answers.csv());
+            write("rag_answers_review.md", answers.review());
         }
 
         // Евалуацијата заврши: исклучи ја апликацијата

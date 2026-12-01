@@ -4,7 +4,7 @@ import { getGuideStatus, getLandmarks, getTrip } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import ChatPanel, { CHAT_EXAMPLES } from '../components/ChatPanel.jsx'
 import DayCard from '../components/DayCard.jsx'
-import PlaceDetailsCard from '../components/PlaceDetailsCard.jsx'
+import PlaceDetailsCard, { FoodDetailsCard } from '../components/PlaceDetailsCard.jsx'
 import { TripPageSkeleton } from '../components/Skeletons.jsx'
 import TripMap from '../components/TripMap.jsx'
 import { CountUp, Reveal } from '../components/ui.jsx'
@@ -53,6 +53,7 @@ export default function TripPage() {
   const [selectedDay, setSelectedDay] = useState(null) // null = сите денови на мапата
   const [focusedPlace, setFocusedPlace] = useState(null) // атракцијата на која е кликнато
   const [copied, setCopied] = useState(false)
+  const [showLink, setShowLink] = useState(false) // кога копирањето не е дозволено
   const [chatOpen, setChatOpen] = useState(false)
   const [chatQuestion, setChatQuestion] = useState(null)
   const guide = useGuideStatus(trip?.plan.cityId, Boolean(user))
@@ -98,9 +99,14 @@ export default function TripPage() {
   }
 
   async function copyLink() {
-    await navigator.clipboard.writeText(window.location.href)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2500)
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      // Прелистувачот не дозволува пристап до clipboard: линкот се прикажува за рачно копирање
+      setShowLink(true)
+    }
   }
 
   function ask(question) {
@@ -129,6 +135,12 @@ export default function TripPage() {
           <button type="button" className="ghost-button" onClick={copyLink}>
             {copied ? '✓ Линкот е копиран' : '🔗 Сподели го планот'}
           </button>
+          {showLink && (
+            <label className="share-fallback">
+              <span>Копирај го линкот (Ctrl+C):</span>
+              <input type="text" readOnly value={window.location.href} autoFocus onFocus={(e) => e.target.select()} />
+            </label>
+          )}
         </div>
         <span className="hero-stamp" aria-hidden="true">
           <span>{plan.days.length}</span>
@@ -215,15 +227,19 @@ export default function TripPage() {
             <TripMap plan={plan} selectedDay={selectedDay} focusedPlace={focusedPlace} onPlaceClick={setFocusedPlace} />
             {focusedPlace && (
               <div className="map-details">
-                <PlaceDetailsCard
-                  place={{ name: focusedPlace.name, lat: focusedPlace.lat, lon: focusedPlace.lon }}
-                  subtitle={`Ден ${focusedPlace.dayNumber} · ${CATEGORY_LABELS[focusedPlace.category] || ''}`}
-                  onClose={() => setFocusedPlace(null)}
-                />
+                {focusedPlace.type === 'VISIT' || focusedPlace.type === 'EXTRA' || !focusedPlace.type ? (
+                  <PlaceDetailsCard
+                    place={{ name: focusedPlace.name, lat: focusedPlace.lat, lon: focusedPlace.lon }}
+                    subtitle={`Ден ${focusedPlace.dayNumber} · ${CATEGORY_LABELS[focusedPlace.category] || ''}`}
+                    onClose={() => setFocusedPlace(null)}
+                  />
+                ) : (
+                  <FoodDetailsCard item={focusedPlace} dayNumber={focusedPlace.dayNumber} onClose={() => setFocusedPlace(null)} />
+                )}
               </div>
             )}
           </div>
-          <p className="muted small map-hint">👆 Кликни на атракција за опис и локација на мапата.</p>
+          <p className="muted small map-hint">👆 Кликни на атракција, ресторан или кафуле за детали и локација на мапата.</p>
         </div>
       </div>
 

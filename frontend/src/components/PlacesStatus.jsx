@@ -14,7 +14,7 @@ export default function PlacesStatus({ cityName, saving, status, onRetry }) {
       <div className="places-status ready" role="status">
         <span className="ps-icon pop">✓</span>
         <span className="ps-text">
-          <strong>{cityName} е подготвен за планирање</strong>
+          <strong>Местата во {cityName} се подготвени за планирање</strong>
           <span className="ps-counts">
             <span>🏛️ {status.attractions} атракции</span>
             <span>🍽️ {status.restaurants} ресторани</span>

@@ -39,6 +39,9 @@ export const CATEGORY_LABELS = {
   CAFE: 'Кафуле',
 }
 
+/** Икони за оброците во распоредот (листа и мапа). */
+export const FOOD_ICONS = { LUNCH: '🍽️', COFFEE: '☕', DINNER: '🍷' }
+
 export const ITEM_LABELS = {
   LUNCH: 'Ручек',
   COFFEE: 'Кафе пауза',

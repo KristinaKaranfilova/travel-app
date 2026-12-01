@@ -1,9 +1,7 @@
 import WeatherBadge from './WeatherBadge.jsx'
 import { Reveal } from './ui.jsx'
 import { prefetchPlaceDetails } from '../api.js'
-import { CATEGORY_ICONS, CATEGORY_LABELS, ITEM_LABELS, dayColor, formatDate, formatTime } from '../labels.js'
-
-const FOOD_ICONS = { LUNCH: '🍽️', COFFEE: '☕', DINNER: '🍷' }
+import { CATEGORY_ICONS, CATEGORY_LABELS, FOOD_ICONS, ITEM_LABELS, dayColor, formatDate, formatTime } from '../labels.js'
 
 /** Картичка за еден ден: време, временска линија по часови и места „ако остане време“. */
 export default function DayCard({ day, index = 0, selected, onSelect, focusedPlace, onPlaceClick }) {
@@ -30,21 +28,18 @@ export default function DayCard({ day, index = 0, selected, onSelect, focusedPla
         {day.items.map((item, i) => {
           const isVisit = item.type === 'VISIT'
           if (isVisit) visitNumber++
-          // Атракциите се копчиња: клик го отвора описот и ја означува точката на мапата
-          const Row = isVisit ? 'button' : 'div'
-          const rowProps = isVisit
-            ? {
-                type: 'button',
-                onClick: () => onPlaceClick({ ...item, dayNumber: day.dayNumber }),
-                // Описот се бара однапред, па кликот е (речиси) инстант
-                onMouseEnter: () => prefetchPlaceDetails({ name: item.name, lat: item.lat, lon: item.lon }),
-              }
-            : {}
-          const focused = isVisit && focusedPlace?.lat === item.lat && focusedPlace?.lon === item.lon
+          // Секоја ставка (и ресторан/кафуле) е копче: клик ја означува на мапата и отвора детали
+          const rowProps = {
+            type: 'button',
+            onClick: () => onPlaceClick({ ...item, dayNumber: day.dayNumber }),
+            // Описот на атракцијата се бара однапред, па кликот е (речиси) инстант
+            onMouseEnter: isVisit ? () => prefetchPlaceDetails({ name: item.name, lat: item.lat, lon: item.lon }) : undefined,
+          }
+          const focused = focusedPlace?.lat === item.lat && focusedPlace?.lon === item.lon
           return (
             <li key={i} className={isVisit ? 'visit' : 'food'} style={{ '--i': i }}>
               {item.walkMinutes > 0 && <div className="walk"><span>🚶</span> {item.walkMinutes} мин пешачење</div>}
-              <Row className={`item-row ${isVisit ? 'clickable' : ''} ${focused ? 'focused' : ''}`} {...rowProps}>
+              <button className={`item-row clickable ${focused ? 'focused' : ''}`} {...rowProps}>
                 <span className="time">
                   {formatTime(item.start)}
                   <small>{formatTime(item.end)}</small>
@@ -58,7 +53,7 @@ export default function DayCard({ day, index = 0, selected, onSelect, focusedPla
                     {isVisit ? (
                       <>
                         {CATEGORY_ICONS[item.category]} {CATEGORY_LABELS[item.category]}
-                        {item.indoor && <span className="tag">затворено</span>}
+                        {item.indoor && <span className="tag" title="Затворен простор: добар избор и за дождлив ден">🏠 во затворено</span>}
                       </>
                     ) : (
                       ITEM_LABELS[item.type]
@@ -66,8 +61,8 @@ export default function DayCard({ day, index = 0, selected, onSelect, focusedPla
                   </span>
                   {item.openingHours && <span className="hours">🕘 {item.openingHours}</span>}
                 </span>
-                {isVisit && <span className="item-go" aria-hidden="true">→</span>}
-              </Row>
+                <span className="item-go" aria-hidden="true">→</span>
+              </button>
             </li>
           )
         })}

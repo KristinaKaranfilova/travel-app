@@ -9,6 +9,6 @@ app:
 
 evaluation:
   # Кои делови да се извршат (види EvaluationRunner)
-  parts: algorithm,rag-retrieval,rag-answers
+  parts: algorithm,recommendations,rag-retrieval,rag-answers
   # Релативно на папката backend
   output-dir: ../evaluation/results

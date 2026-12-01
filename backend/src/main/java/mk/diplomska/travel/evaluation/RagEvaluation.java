@@ -2,6 +2,7 @@ package mk.diplomska.travel.evaluation;
 
 import mk.diplomska.travel.chat.ChatResponse;
 import mk.diplomska.travel.chat.ChatService;
+import mk.diplomska.travel.city.CityService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.core.io.ClassPathResource;
@@ -14,8 +15,9 @@ import java.util.*;
 /**
  * Евалуација на RAG чет-ботот.
  *
- * Множество: 25 туристички прашања (5 по град) со очекуван дел од Wikivoyage
- * (на пр. „Каде да јадам?“ → Eat) и 5 прашања надвор од темата (очекувано: одбиени).
+ * Множество (resources/evaluation/rag_questions.csv): туристички прашања со очекуван дел од
+ * Wikivoyage (на пр. „Каде да јадам?“ → Eat), за 5-те градови од трудот и за 2 града
+ * чиј водич е внесен автоматски (Лисабон, Истанбул), и прашања надвор од темата (очекувано: одбиени).
  *
  * 1. Retrieval (автоматски):
  *    - Hit@5: дали барем едно од 5-те пронајдени парчиња е од очекуваниот дел
@@ -24,9 +26,11 @@ import java.util.*;
  *    - влијание на прагот на сличност: колку туристички прашања добиваат одговор
  *      и колку прашања надвор од темата се одбиени, за различни прагови
  *
- * 2. Одговори (за рачна оценка):
+ * 2. Одговори (за оценка):
  *    за секое прашање се зачувуваат одговорот СО RAG и одговорот БЕЗ RAG
- *    (истиот модел, без контекст) во CSV, со празни колони за оценка.
+ *    (истиот модел, без контекст) во CSV, со празни колони за оценка, и времето на одговор.
+ *    Дополнително rag_answers_review.md ги содржи и пронајдените делови од Wikivoyage,
+ *    за оценувачот да провери дали одговорот е поткрепен од изворот.
  */
 @Component
 public class RagEvaluation {
@@ -38,9 +42,18 @@ public class RagEvaluation {
 
     private final ChatService chatService;
     private final ChatClient plainClient;
+    private final CityService cityService;
 
-    public RagEvaluation(ChatService chatService, ChatClient.Builder builder) {
+    /** Резултат од генерирањето: CSV за табела и Markdown со изворите, за оценување. */
+    public record Answers(String csv, String review) {
+    }
+
+    /** Колку знаци од секое пронајдено парче се прикажуваат во прегледот за оценување. */
+    static final int REVIEW_CHUNK_CHARS = 900;
+
+    public RagEvaluation(ChatService chatService, ChatClient.Builder builder, CityService cityService) {
         this.chatService = chatService;
+        this.cityService = cityService;
         this.plainClient = builder
                 .defaultSystem("Ти си туристички асистент. Одговори кратко (најмногу 5-6 реченици), "
                         + "на македонски, обичен текст без Markdown.")
@@ -104,7 +117,7 @@ public class RagEvaluation {
         StringBuilder md = new StringBuilder();
         md.append("# Евалуација на RAG: пребарување (retrieval)\n\n");
         md.append(String.format(Locale.ROOT,
-                "Прашања: %d туристички (5 по град) и %d надвор од темата. Top-K = 5.%n%n",
+                "Прашања: %d туристички (7 градови) и %d надвор од темата. Top-K = 5.%n%n",
                 tourism.size(), offTopic.size()));
 
         md.append("## Точност на пребарувањето (туристички прашања)\n\n");
@@ -148,39 +161,92 @@ public class RagEvaluation {
     }
 
     /**
-     * Одговори со RAG и без RAG, во CSV (раздвојувач ;) за рачна оценка во Excel.
+     * Одговори со RAG и без RAG, во CSV (раздвојувач ;) за оценка во Excel, плус преглед со изворите.
      * Колоните „оценка“ се празни: 2 = точно, 1 = делумно, 0 = погрешно/измислено.
+     * Грешка кај едно прашање (на пр. Gemini е преоптоварен) не ја прекинува целата евалуација.
      */
-    public String generateAnswers() {
+    public Answers generateAnswers() {
         StringBuilder csv = new StringBuilder("﻿"); // BOM, за Excel да ја препознае кирилицата
-        csv.append("cityId;прашање;одговор СО RAG;извори;оценка СО RAG;одговор БЕЗ RAG;оценка БЕЗ RAG\n");
+        csv.append("id;cityId;град;прашање;очекуван дел;одговор СО RAG;извори;време СО RAG (s);оценка СО RAG;"
+                + "одговор БЕЗ RAG;време БЕЗ RAG (s);оценка БЕЗ RAG\n");
+        StringBuilder review = new StringBuilder("# Одговори за оценување (со изворите)\n\n");
+        review.append("За секое прашање: одговорот СО RAG, пронајдените делови од Wikivoyage (првите ")
+                .append(REVIEW_CHUNK_CHARS).append(" знаци од најмногу 3 парчиња) и одговорот БЕЗ RAG.\n\n");
+
+        int id = 0;
         for (Question q : loadQuestions()) {
-            ChatResponse withRag = chatService.ask(q.cityId(), q.text());
+            id++;
+            String city = cityName(q.cityId());
+
+            long t0 = System.currentTimeMillis();
+            String withRag;
+            String sources;
+            try {
+                ChatResponse r = chatService.ask(q.cityId(), q.text());
+                withRag = r.answer();
+                sources = String.join(", ", r.sources().stream()
+                        .map(s -> s.section() + " (" + s.score() + ")").toList());
+            } catch (RuntimeException e) {
+                withRag = "ГРЕШКА: " + e.getMessage();
+                sources = "";
+            }
+            double ragSeconds = (System.currentTimeMillis() - t0) / 1000.0;
             sleep();
-            String withoutRag = plainClient.prompt()
-                    .user("Град: " + cityName(q.cityId()) + ". Прашање: " + q.text())
-                    .call()
-                    .content();
+
+            long t1 = System.currentTimeMillis();
+            String withoutRag;
+            try {
+                withoutRag = plainClient.prompt()
+                        .user("Град: " + city + ". Прашање: " + q.text())
+                        .call()
+                        .content();
+            } catch (RuntimeException e) {
+                withoutRag = "ГРЕШКА: " + e.getMessage();
+            }
+            double plainSeconds = (System.currentTimeMillis() - t1) / 1000.0;
             sleep();
-            String sources = String.join(", ", withRag.sources().stream().map(ChatResponse.Source::section).toList());
-            csv.append(q.cityId()).append(';')
-                    .append(cell(q.text())).append(';')
-                    .append(cell(withRag.answer())).append(';')
-                    .append(cell(sources)).append(";;")
-                    .append(cell(withoutRag)).append(";\n");
+
+            String expected = q.offTopic() ? "надвор од темата" : String.join(" / ", q.expectedSections());
+            csv.append(id).append(';').append(q.cityId()).append(';').append(cell(city)).append(';')
+                    .append(cell(q.text())).append(';').append(cell(expected)).append(';')
+                    .append(cell(withRag)).append(';').append(cell(sources)).append(';')
+                    .append(String.format(Locale.ROOT, "%.1f", ragSeconds)).append(";;")
+                    .append(cell(withoutRag)).append(';')
+                    .append(String.format(Locale.ROOT, "%.1f", plainSeconds)).append(";\n");
+
+            review.append("## ").append(id).append(". ").append(city).append(": ").append(q.text()).append("\n\n");
+            review.append("Очекуван дел: ").append(expected).append("  \n");
+            review.append("Извори: ").append(sources.isEmpty() ? "(нема, под прагот)" : sources).append("\n\n");
+            review.append("**СО RAG** (").append(String.format(Locale.ROOT, "%.1f", ragSeconds)).append(" s):\n\n")
+                    .append(quote(withRag)).append("\n\n");
+            try {
+                List<Document> docs = chatService.retrieve(q.cityId(), q.text(), 0.55);
+                for (int i = 0; i < Math.min(3, docs.size()); i++) {
+                    String text = docs.get(i).getText();
+                    text = text.length() > REVIEW_CHUNK_CHARS ? text.substring(0, REVIEW_CHUNK_CHARS) + "…" : text;
+                    review.append("<details><summary>Извор ").append(i + 1).append(": ")
+                            .append(docs.get(i).getMetadata().get("section")).append("</summary>\n\n")
+                            .append(quote(text)).append("\n\n</details>\n\n");
+                }
+            } catch (RuntimeException e) {
+                review.append("(изворите не можеа да се прочитаат: ").append(e.getMessage()).append(")\n\n");
+            }
+            review.append("**БЕЗ RAG** (").append(String.format(Locale.ROOT, "%.1f", plainSeconds)).append(" s):\n\n")
+                    .append(quote(withoutRag)).append("\n\n---\n\n");
         }
-        return csv.toString();
+        return new Answers(csv.toString(), review.toString());
     }
 
-    private static String cityName(long cityId) {
-        return switch ((int) cityId) {
-            case 1 -> "Охрид";
-            case 2 -> "Скопје";
-            case 3 -> "Рим";
-            case 4 -> "Париз";
-            case 5 -> "Барселона";
-            default -> "непознат";
-        };
+    private String cityName(long cityId) {
+        try {
+            return cityService.getById(cityId).getName();
+        } catch (RuntimeException e) {
+            return "непознат";
+        }
+    }
+
+    private static String quote(String text) {
+        return "> " + (text == null ? "" : text.strip().replace("\n", "\n> "));
     }
 
     /** CSV ќелија во наводници; наводниците во текстот се дуплираат. */

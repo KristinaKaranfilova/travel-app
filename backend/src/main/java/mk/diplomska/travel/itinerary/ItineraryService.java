@@ -97,7 +97,7 @@ public class ItineraryService {
      *  +3 ако има Wikipedia запис (мерка за популарност; OSM нема оценки)
      *  +2 ако категоријата одговара на интересите на корисникот
      */
-    static int score(Place p, Set<Interest> interests) {
+    public static int score(Place p, Set<Interest> interests) {
         int score = 0;
         if (p.isHasWikipedia()) {
             score += 3;

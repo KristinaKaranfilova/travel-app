@@ -41,6 +41,19 @@ class ScheduleBuilderTest {
     }
 
     @Test
+    void lunchIsNotBeforeNoonOnShortDay() {
+        // Едно кратко место (споменик, 15 мин): денот завршува во 09:15, но ручекот не смее да е во 09:15
+        List<Place> route = List.of(place("Monument", 41.0, 21.0, PlaceCategory.MONUMENT));
+        Place restaurant = place("R", 41.0, 21.001, PlaceCategory.RESTAURANT);
+        Place other = place("R2", 41.0, 21.002, PlaceCategory.RESTAURANT);
+
+        DayPlan day = builder.build(1, date, null, route, List.of(restaurant, other), List.of(), new HashSet<>());
+
+        ScheduleItem lunch = day.items().stream().filter(i -> i.type() == ItemType.LUNCH).findFirst().orElseThrow();
+        assertEquals(LocalTime.of(12, 0), lunch.start());
+    }
+
+    @Test
     void sameRestaurantIsNotRecommendedTwice() {
         Place only = place("Only", 41.0, 21.001, PlaceCategory.RESTAURANT);
         Set<Place> used = new HashSet<>();

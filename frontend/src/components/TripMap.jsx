@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from 'react'
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { ITEM_LABELS, dayColor, formatTime } from '../labels.js'
+import { FOOD_ICONS, dayColor } from '../labels.js'
 
 /**
  * Мапа (Leaflet + OpenStreetMap) со местата и рутата за секој ден.
@@ -43,28 +43,21 @@ export default function TripMap({ plan, selectedDay, focusedPlace, onPlaceClick 
                 <CircleMarker
                   key={index}
                   center={[item.lat, item.lon]}
-                  radius={isVisit ? 12 : 6}
+                  radius={isVisit ? 12 : 11}
                   pathOptions={{
                     color: isVisit ? '#ffffff' : color,
-                    weight: isVisit ? 3 : 2,
+                    weight: 3,
                     fillColor: isVisit ? color : '#ffffff',
                     fillOpacity: 1,
-                    className: isVisit ? 'map-marker' : 'map-food',
+                    className: isVisit ? 'map-marker' : 'map-marker map-food',
                   }}
-                  eventHandlers={isVisit ? { click: () => onPlaceClick({ ...item, dayNumber: day.dayNumber }) } : undefined}
+                  // Клик на која било точка (и ресторан/кафуле) ги отвора деталите
+                  eventHandlers={{ click: () => onPlaceClick({ ...item, dayNumber: day.dayNumber }) }}
                 >
-                  {/* Leaflet дозволува само една ознака (tooltip) по точка: бројот */}
-                  {isVisit ? (
-                    <Tooltip permanent direction="center" className="map-number">
-                      {visitNumber}
-                    </Tooltip>
-                  ) : (
-                    <Popup>
-                      <strong>{item.name}</strong>
-                      <br />
-                      Ден {day.dayNumber}, {formatTime(item.start)}–{formatTime(item.end)} · {ITEM_LABELS[item.type]}
-                    </Popup>
-                  )}
+                  {/* Leaflet дозволува само една ознака (tooltip) по точка: бројот или иконата за храна */}
+                  <Tooltip permanent direction="center" className={isVisit ? 'map-number' : 'map-number map-food-icon'}>
+                    {isVisit ? visitNumber : FOOD_ICONS[item.type]}
+                  </Tooltip>
                 </CircleMarker>
               )
             })}

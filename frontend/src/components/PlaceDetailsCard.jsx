@@ -2,6 +2,44 @@ import { useEffect, useState } from 'react'
 import { getPlaceDetails } from '../api.js'
 import { TextSkeleton } from './Skeletons.jsx'
 import { FadeImg } from './ui.jsx'
+import { FOOD_ICONS, ITEM_LABELS, formatTime } from '../labels.js'
+
+/** Линкови за отворање на местото во надворешна мапа (и навигација до него). */
+function MapLinks({ lat, lon }) {
+  // По координати (не по име), за да се отвори точно ова место, а не друго со исто име
+  const osm = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`
+  const google = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+  return (
+    <div className="map-links small">
+      <a href={osm} target="_blank" rel="noreferrer">🗺️ OpenStreetMap ↗</a>
+      <a href={google} target="_blank" rel="noreferrer">📍 Google Maps ↗</a>
+    </div>
+  )
+}
+
+/**
+ * Детали за ресторан/кафуле од планот. Овие места ретко имаат Wikipedia статија,
+ * па наместо опис се прикажуваат оброкот, времето, работното време и линкови до мапа.
+ */
+export function FoodDetailsCard({ item, dayNumber, onClose }) {
+  return (
+    <article className="place-details food-details" key={item.name}>
+      <div className="food-banner" aria-hidden="true">{FOOD_ICONS[item.type] || '🍽️'}</div>
+      <button type="button" className="place-close" onClick={onClose} aria-label="Затвори">×</button>
+      <div className="place-details-body">
+        <h3>{item.name}</h3>
+        <span className="muted small">
+          Ден {dayNumber} · {ITEM_LABELS[item.type]}
+          {item.start && ` · ${formatTime(item.start)}–${formatTime(item.end)}`}
+        </span>
+        {item.openingHours
+          ? <p>🕘 Работно време: {item.openingHours}</p>
+          : <p className="muted small">Работното време не е наведено во OpenStreetMap.</p>}
+        <MapLinks lat={item.lat} lon={item.lon} />
+      </div>
+    </article>
+  )
+}
 
 /** Слика, краток опис и извор за избраното место. */
 export default function PlaceDetailsCard({ place, subtitle, onClose }) {
@@ -57,6 +95,7 @@ export default function PlaceDetailsCard({ place, subtitle, onClose }) {
         {!loading && !result.failed && !details?.found && (
           <p className="muted small">Нема проверен опис за ова место.</p>
         )}
+        {!loading && <MapLinks lat={place.lat} lon={place.lon} />}
       </div>
     </article>
   )
